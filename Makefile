@@ -15,7 +15,7 @@ TARGET = $(BUILD)/ota-server
 
 .PHONY: all clean
 
-all: clean $(TARGET)
+all: clean $(TARGET) run compile_commands
 
 run: $(TARGET)
 	./$(TARGET)
@@ -26,6 +26,11 @@ $(TARGET): $(SRC)/$(SOURCES) $(INC)/$(INCLUDES)
 
 clean:
 	rm -rf $(BUILD)
+	rm -f compile_commands.json
+
+compile_commands: clean
+	bear -- $(MAKE) $(TARGET)
+
 
 
 

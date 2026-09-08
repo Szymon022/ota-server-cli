@@ -1,0 +1,53 @@
+[
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-o",
+      "build/ota-server",
+      "src/main.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/main.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-o",
+      "build/ota-server",
+      "src/protocol/crc.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/protocol/crc.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-o",
+      "build/ota-server",
+      "src/protocol/packet.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/protocol/packet.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  }
+]

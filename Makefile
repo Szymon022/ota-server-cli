@@ -10,10 +10,12 @@ INC = inc
 SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/crc.c \
 		  protocol/packet.c \
+		  server.c \
 		  )
 INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/packet.h \
 		   protocol/packet_defs.h \
+		   server.h \
 		   )
 
 INCLUDE_DIRS = $(addprefix $(INC)/, . \
@@ -26,11 +28,11 @@ TARGET = $(BUILD)/ota-server
 
 .PHONY: all clean compile_commands
 
-all: clean compile_commands $(TARGET)
-
 $(TARGET): $(SOURCES) $(INCLUDES)
 	mkdir -p $(BUILD)
 	$(CC) $(C_FLAGS) $(C_LIBS) $(C_DEFINES) $(INCLUDE_FLAGS) $(SOURCES) -o $@
+
+all: clean compile_commands $(TARGET)
 
 clean:
 	rm -rf $(BUILD)

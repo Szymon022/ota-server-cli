@@ -11,11 +11,13 @@ SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/crc.c \
 		  protocol/packet.c \
 		  server.c \
+		  socket.c \
 		  )
 INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/packet.h \
 		   protocol/packet_defs.h \
 		   server.h \
+		   socket.h \
 		   )
 
 INCLUDE_DIRS = $(addprefix $(INC)/, . \

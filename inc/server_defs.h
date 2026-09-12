@@ -13,6 +13,7 @@ typedef struct {
 
 typedef struct {
     int fd;
+    
 } Server;
 
 #endif // SERVER_DEFS_H

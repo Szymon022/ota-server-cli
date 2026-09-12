@@ -1,0 +1,59 @@
+#ifndef SOCKET_CLIENT_H
+#define SOCKET_CLIENT_H
+
+#include "packet_defs.h"
+#include "server_defs.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+#define MAX_BUFFER_LENGTH 512U
+#define MAX_RESEND_COUNT 5
+
+typedef enum {
+    SOCKET_IDLE,
+    SOCKET_SENDING,
+    SOCKET_RECEIVING_STATUS,
+    SOCKET_PROCESSING_STATUS,
+    SOCKET_RECEIVING,
+    SOCKET_PROCESSING_RECEIVED_PACKET,
+    SOCKET_ERROR
+} SocketState;
+
+typedef enum {
+    SOCKET_DISCONNECTED,
+    SOCKET_CONNECTED,
+} SocketConnectionState;
+
+typedef enum {
+    SOCKET_TASK_STARTED,
+    SOCKET_TASK_BUSY,
+    SOCKET_TASK_REJECTED
+} SocketTaskStatus;
+
+typedef struct {
+    int fd;
+    int client_fd;
+
+    uint8_t sequence_number;
+    int16_t last_send_sequence_number;
+    int16_t last_received_sequence_number;
+
+    uint8_t send_buffer[MAX_BUFFER_LENGTH];
+    uint16_t send_length;
+
+    Packet received_packet;
+    uint8_t resend_counter;
+
+    SocketConnectionState connection_state;
+    SocketState state;
+} Socket;
+
+bool socket_init(Socket *socket, Server *server, Client *client);
+void socket_tick(Socket *socket);
+
+bool socket_is_connected(const Socket *socket);
+
+SocketTaskStatus socket_send(Socket *socket, uint8_t *data, uint16_t length);
+SocketTaskStatus socket_receive(Socket *socket);
+
+#endif // SOCKET_CLIENT_H

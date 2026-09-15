@@ -1,51 +1,58 @@
 #include "socket.h"
 #include "packet.h"
 #include "packet_defs.h"
+#include "server.h"
+#include "server_defs.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
 
-static ssize_t _send(int fd, uint8_t *bytes, uint16_t length)
+static bool _send(Socket *socket, uint8_t *bytes, uint16_t length, IOStatus *status)
 {
-    if(!bytes || length == 0) return -1;
+    if(!socket || !bytes || length == 0) return -1;
 
-    ssize_t send_bytes;
-    size_t total_send = 0;
-    uint16_t send_offset = 0;
-    do {
-        uint8_t *bytes_ptr = bytes + send_offset;
-        uint16_t send_length = length - send_offset;
-        send_bytes = send(fd, bytes_ptr, send_length, MSG_NOSIGNAL);
-        total_send += send_bytes; 
-    } while(send_bytes > 0 && total_send < length);
+    IOStatus s;
+    server_send(socket->client_fd, bytes, length, &s);
 
-    if(send_bytes < 0 || total_send != length) {
-        return -1;
+    if(status) {
+        *status = s;
     }
 
-    return total_send;
+    if(s == IO_DISCONNECTED) {
+        socket->connection_state = SOCKET_DISCONNECTED;
+        return false;
+    } else if(s == IO_ERROR) {
+        return false;
+    } else {
+        return true;
+    }
 }
 
-static ssize_t _read(int fd, uint8_t *bytes, uint16_t length) 
+static bool _read(Socket *socket, uint8_t *bytes, uint16_t length, uint16_t *received_length, IOStatus *status) 
 {
-    if(!bytes || length == 0) return -1;
+    if(!socket || !bytes || length == 0) return -1;
 
-    ssize_t received_bytes;
-    size_t total_received = 0;
-    do {
-        uint8_t *buffer_ptr = bytes + total_received;
-        ssize_t read_size = length - total_received;
-        received_bytes = recv(fd, buffer_ptr, read_size, MSG_NOSIGNAL);
-        total_received += received_bytes;
-    } while(received_bytes > 0 && total_received < length);
+    IOStatus s;
+    ssize_t received = server_recv(socket->client_fd, bytes, length, &s);
 
-    if(received_bytes < 0 || total_received != length) {
-        return -1;
+    if(status) {
+        *status = s;
     }
 
-    return total_received;
+    if(received_length) {
+        *received_length = received;
+    }
+
+    if(s == IO_DISCONNECTED) {
+        socket->connection_state = SOCKET_DISCONNECTED;
+        return false;
+    } else if(s == IO_ERROR) {
+        return false;
+    } else {
+        return true;
+    }
 }
 
 bool socket_init(Socket *socket, Server *server, Client *client)
@@ -81,15 +88,12 @@ static void send_status_packet(Socket *socket, PacketType type, uint8_t sequence
         return;
     }
 
-    ssize_t send_bytes = _send(socket->client_fd, socket->send_buffer, socket->send_length);
-
-    if(send_bytes < 0) {
+    if(!server_send(socket->client_fd, socket->send_buffer, socket->send_length, NULL)) {
         perror("[send_status_packet]: send error");
         socket->state = on_error;
-        return;
+    } else {
+        socket->state = on_success;
     }
-
-    socket->state = on_success;
 }
 
 void socket_tick(Socket *socket)
@@ -104,8 +108,7 @@ void socket_tick(Socket *socket)
 
         case SOCKET_SENDING:
         {
-            ssize_t send_bytes = _send(socket->client_fd, socket->send_buffer, socket->send_length);
-            if(send_bytes < 0) {
+            if(!_send(socket, socket->send_buffer, socket->send_length, NULL)) {
                 perror("[SOCKET_SENDING]: send error");
                 socket->state = SOCKET_IDLE;
             } else {
@@ -115,14 +118,13 @@ void socket_tick(Socket *socket)
         }
         case SOCKET_RECEIVING_STATUS:
         {
-            size_t total_received = 0;
             uint8_t recv_buffer[512];
-            ssize_t received_bytes = _read(socket->client_fd, recv_buffer, sizeof(recv_buffer));
-            if(received_bytes < 0) {
+            uint16_t total_received;
+            if(!_read(socket, recv_buffer, sizeof(recv_buffer), &total_received, NULL)) {
                 perror("[SOCKET_RECEIVING_STATUS]: _read error");
                 socket->state = SOCKET_IDLE;
                 return;
-            }
+            } 
 
             if(!packet_from_bytes(recv_buffer, total_received, &socket->received_packet)) {
                 perror("[SOCKET_RECEIVING_STATUS]: packet_from_bytes error");
@@ -170,8 +172,8 @@ void socket_tick(Socket *socket)
         case SOCKET_RECEIVING:
         {
             uint8_t recv_buffer[512];
-            ssize_t received_bytes = _read(socket->client_fd, recv_buffer, sizeof(recv_buffer));
-            if(received_bytes < 0) {
+            uint16_t received_bytes;
+            if(!_read(socket, recv_buffer, sizeof(recv_buffer), &received_bytes, NULL)) {
                 perror("[SOCKET_RECEIVING]: recv error");
                 socket->state = SOCKET_IDLE;
                 return;

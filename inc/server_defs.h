@@ -13,7 +13,12 @@ typedef struct {
 
 typedef struct {
     int fd;
-    
 } Server;
+
+typedef enum {
+    IO_SUCCESS,
+    IO_ERROR,
+    IO_DISCONNECTED
+} IOStatus;
 
 #endif // SERVER_DEFS_H

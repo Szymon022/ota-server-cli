@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <error.h>
+#include <errno.h>
 
 bool server_init(Server *server, int port) 
 {
@@ -60,4 +61,74 @@ bool server_accept(const Server *server, Client *client)
 
     client->fd = client_fd;
     return true;
+}
+
+ssize_t server_send(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status)
+{
+    if(!data|| length == 0) {
+        if(status) *status = IO_ERROR;
+        return -1;
+    }
+
+    ssize_t send_bytes;
+    size_t total_send = 0;
+    do {
+        uint8_t *data_ptr = data + total_send;
+        uint16_t send_length = length - total_send;
+        send_bytes = send(client_fd, data_ptr, send_length, MSG_NOSIGNAL);
+        total_send += send_bytes; 
+    } while(send_bytes > 0 && total_send < length);
+
+    if(send_bytes < 0) {
+        IOStatus tmp_status;
+        if(errno == EPIPE || errno == ECONNRESET) {
+            tmp_status = IO_DISCONNECTED;
+        } else {
+            tmp_status = IO_ERROR;
+        }
+
+        if(status) {
+            *status = tmp_status;
+        }
+
+        return -1;
+    }
+
+    if(status) {
+        *status = IO_SUCCESS;
+    }
+
+    return total_send;
+}
+
+ssize_t server_recv(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status)
+{
+    if(!data || length == 0) {
+        if(status) *status = IO_ERROR;
+        return -1;
+    }
+
+    ssize_t received_bytes;
+    size_t total_received = 0;
+    do {
+        uint8_t *buffer_ptr = data + total_received;
+        ssize_t read_size = length - total_received;
+        received_bytes = recv(client_fd, buffer_ptr, read_size, 0);
+        total_received += received_bytes;
+    } while(received_bytes > 0 && total_received < length);
+
+    if(received_bytes == 0) {
+        if(status) *status = IO_DISCONNECTED;
+        return total_received;
+    }
+
+    if(received_bytes < 0 || total_received != length) {
+        if(status) {
+            *status = errno == ECONNRESET ? IO_DISCONNECTED : IO_ERROR; 
+        }
+        return -1;
+    }
+
+    if(status) *status = IO_SUCCESS;
+    return total_received;
 }

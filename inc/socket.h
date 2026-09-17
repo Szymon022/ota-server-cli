@@ -30,6 +30,13 @@ typedef enum {
     SOCKET_TASK_REJECTED
 } SocketTaskStatus;
 
+typedef enum {
+    SOCKET_STATUS_OK,
+    SOCKET_STATUS_ERROR,
+    SOCKET_STATUS_CONNECTION_LOST,
+    SOCKET_STATUS_UNAVAILABLE,
+} SocketStatus;
+
 typedef struct {
     int fd;
     int client_fd;
@@ -40,8 +47,10 @@ typedef struct {
 
     uint8_t send_buffer[MAX_BUFFER_LENGTH];
     uint16_t send_length;
+    SocketStatus send_status;
 
     Packet received_packet;
+    SocketStatus response_status;
     uint8_t resend_counter;
 
     SocketConnectionState connection_state;
@@ -55,5 +64,7 @@ bool socket_is_connected(const Socket *socket);
 
 SocketTaskStatus socket_send(Socket *socket, uint8_t *data, uint16_t length);
 SocketTaskStatus socket_receive(Socket *socket);
+
+bool socket_get_response(Socket *socket, uint8_t **data, uint16_t length, SocketStatus *status);
 
 #endif // SOCKET_CLIENT_H

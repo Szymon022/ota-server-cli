@@ -49,6 +49,9 @@ typedef struct {
     uint16_t send_length;
     SocketStatus send_status;
 
+    uint8_t receive_buffer[MAX_BUFFER_LENGTH];
+    uint16_t receive_length;
+
     Packet received_packet;
     SocketStatus response_status;
     uint8_t resend_counter;
@@ -58,6 +61,7 @@ typedef struct {
 } Socket;
 
 bool socket_init(Socket *socket, Server *server, Client *client);
+void socket_tick_until_idle(Socket *socket);
 void socket_tick(Socket *socket);
 
 bool socket_is_connected(const Socket *socket);
@@ -65,6 +69,6 @@ bool socket_is_connected(const Socket *socket);
 SocketTaskStatus socket_send(Socket *socket, uint8_t *data, uint16_t length);
 SocketTaskStatus socket_receive(Socket *socket);
 
-bool socket_get_response(Socket *socket, uint8_t **data, uint16_t length, SocketStatus *status);
+bool socket_get_response(Socket *socket, uint8_t **data, uint16_t *length, SocketStatus *status);
 
 #endif // SOCKET_CLIENT_H

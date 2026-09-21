@@ -32,7 +32,7 @@ TARGET = $(BUILD)/ota-server
 
 $(TARGET): $(SOURCES) $(INCLUDES)
 	mkdir -p $(BUILD)
-	$(CC) $(C_FLAGS) $(C_LIBS) $(C_DEFINES) $(INCLUDE_FLAGS) $(SOURCES) -o $@
+	$(CC) $(C_FLAGS) $(C_LIBS) -ggdb $(C_DEFINES) $(INCLUDE_FLAGS) $(SOURCES) -o $@
 
 all: clean compile_commands $(TARGET)
 

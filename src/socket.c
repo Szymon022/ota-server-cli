@@ -89,7 +89,7 @@ bool socket_init(Socket *socket, Server *server, Client *client)
     socket->last_received_sequence_number = -1;
     socket->last_send_sequence_number = -1;
     socket->send_length = 0;
-    socket->receive_length = 0;
+    socket->response_length = 0;
     memset(&socket->received_packet, 0, sizeof(socket->received_packet));
 
     socket->resend_counter = 0;
@@ -215,14 +215,14 @@ void socket_tick(Socket *socket)
         case SOCKET_RECEIVING:
         {
             IOStatus status;
-            if(!_read(socket, socket->receive_buffer, MAX_BUFFER_LENGTH, &socket->receive_length, &status)) {
+            if(!_read(socket, socket->response_buffer, MAX_BUFFER_LENGTH, &socket->response_length, &status)) {
                 error("SOCKET_RECEIVING: read error\n");
                 socket->state = SOCKET_IDLE;
                 socket->response_status = io_to_socket_status(status);
                 return;
             }
 
-            if(!packet_from_bytes(socket->receive_buffer, socket->receive_length, &socket->received_packet)) {
+            if(!packet_from_bytes(socket->response_buffer, socket->response_length, &socket->received_packet)) {
                 error("SOCKET_RECEIVING: packet_from_bytes error\n");
                 socket->state = SOCKET_IDLE;
                 socket->response_status = SOCKET_STATUS_ERROR;

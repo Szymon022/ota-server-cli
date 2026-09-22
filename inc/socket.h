@@ -49,8 +49,8 @@ typedef struct {
     uint16_t send_length;
     SocketStatus send_status;
 
-    uint8_t receive_buffer[MAX_BUFFER_LENGTH];
-    uint16_t receive_length;
+    uint8_t response_buffer[MAX_BUFFER_LENGTH];
+    uint16_t response_length;
 
     Packet received_packet;
     SocketStatus response_status;

@@ -60,23 +60,35 @@ int main()
         uint16_t buffer_length;
         SocketStatus status;
 
+        int send_failures = 0;
+        int send_oks = 0;
+        int send_other = 0;
+
+        int receive_failures = 0;
+        int receive_oks = 0;
+        int receive_other = 0;
+        int counter = 0;
         while(true) {
+            counter += 1;
 
             socket_receive(&socket);
             socket_tick_until_idle(&socket);
             socket_get_response(&socket, &buffer, &buffer_length, &status);
 
             if(status == SOCKET_STATUS_OK) {
-                printf("[socket_receive]: SOCKET_STATUS_OK\n");
+                receive_oks += 1;
+                // printf("[socket_receive]: SOCKET_STATUS_OK\n");
             } else if(status == SOCKET_STATUS_ERROR) {
-                printf("[socket_receive]: SOCKET_STATUS_ERROR\n");
+                // printf("[socket_receive]: SOCKET_STATUS_ERROR\n");
+                receive_failures += 1;
                 continue;
             } else if(status == SOCKET_STATUS_CONNECTION_LOST) {
-                printf("[socket_receive]: SOCKET_STATUS_CONNECTION_LOST\n");
+                // printf("[socket_receive]: SOCKET_STATUS_CONNECTION_LOST\n");
                 close(client.fd);
                 break;
             } else {
-                printf("[socket_receive]: unavailable\n");
+                receive_other += 1;
+                // printf("[socket_receive]: unavailable\n");
                 continue;
             }
 
@@ -86,17 +98,31 @@ int main()
             socket_tick_until_idle(&socket);
 
             if(socket.send_status == SOCKET_STATUS_OK) {
-                printf("[socket_send]: SOCKET_STATUS_OK\n");
+                send_oks += 1;
+                // printf("[socket_send]: SOCKET_STATUS_OK\n");
             } else if(socket.send_status == SOCKET_STATUS_ERROR) {
-                printf("[socket_send]: SOCKET_STATUS_ERROR\n");
+                send_failures += 1;
+                // printf("[socket_send]: SOCKET_STATUS_ERROR\n");
             } else if(socket.send_status == SOCKET_STATUS_CONNECTION_LOST) {
-                printf("[socket_send]: SOCKET_STATUS_CONNECTION_LOST\n");
+                // printf("[socket_send]: SOCKET_STATUS_CONNECTION_LOST\n");
                 close(client.fd);
                 break;
             } else {
-                printf("[socket_send]: unknown\n");
+                send_other += 1;
+                // printf("[socket_send]: unknown\n");
             }
         }
+
+        printf("Ping test results: ----------------\n");
+        printf("Send:\n");
+        printf("    OK: %d/%d\n", send_oks, counter);
+        printf("    FAILURE: %d/%d\n", send_failures, counter);
+        printf("    OTHER: %d/%d\n", send_other, counter);
+        printf("Receive:\n");
+        printf("    OK: %d/%d\n", receive_oks, counter);
+        printf("    FAILURE: %d/%d\n", receive_failures, counter);
+        printf("    OTHER: %d/%d\n", receive_other, counter);
+        printf("------------------------------------\n");
     }
 
     return 0;

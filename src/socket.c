@@ -112,7 +112,9 @@ static bool send_status_packet(Socket *socket, PacketType type, uint8_t sequence
         return false;
     }
 
-    if(!server_send(socket->client_fd, socket->send_buffer, socket->send_length, NULL)) {
+    
+    IOStatus s;
+    if(!server_send(socket->client_fd, socket->send_buffer, socket->send_length, &s)) {
         socket->state = on_error;
         return false;
     } else {

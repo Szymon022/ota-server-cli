@@ -57,7 +57,7 @@ class Packet():
         return bytes(packet_array)
 
     def __str__(self) -> str:
-        return f"[type={self.p_type.name}, seq_number={self.seq_number}, length={self.length}, crc={hex(self.crc)}]: |{self.data.hex()}|"
+        return f"[sync_bytes={self.sync_bytes}, type={self.p_type.name}, seq_number={self.seq_number}, length={self.length}, crc={hex(self.crc)}]: |{self.data.hex()}|"
 
     @classmethod
     def Ack(cls, seq_number: int) -> 'Packet':
@@ -80,11 +80,11 @@ class Packet():
         i = packet_bytes.find(b'\x55\xAA');
         if i == -1:
             return None
-
-        i += 2
-
         if bytes_len - i < 8:
             return None
+        sync_bytes = (packet_bytes[i] & 0xff) | ((packet_bytes[i + 1] & 0xff) << 8)
+
+        i += 2
 
         packet_type = packet_bytes[i]
         i += 1
@@ -103,7 +103,7 @@ class Packet():
         i += length
          
         crc = (packet_bytes[i] & 0xff) | ((packet_bytes[i + 1] & 0xff) << 8)
-        return cls(PacketType(packet_type), seq_number, data, 0xaa55, crc)
+        return Packet(PacketType(packet_type), seq_number, data, sync_bytes, crc)
 
 def recv_packet(s: Socket.socket) -> Optional[Packet]:
     received_bytes = bytearray()
@@ -115,50 +115,72 @@ def recv_packet(s: Socket.socket) -> Optional[Packet]:
             return packet
     return None
 
+
+MAX_SENDS = 100
+counter = 0
+send_ok = 0
+send_error = 0
+send_other = 0
+
+receive_ok = 0
+receive_error = 0
+receive_other = 0
+
 with Socket.socket(Socket.AF_INET, Socket.SOCK_STREAM) as socket:
     socket.connect((HOST, PORT))
     print("Connected to server!")
 
     seq_number = 0;
-    for i in range(0, 2):
-        data = "Hello world!"
+    for i in range(0, MAX_SENDS):
+        data = "Hello world! This is much longer string than before!\n"*4
         data_packet = Packet.Data(seq_number, data.encode())
-        print("Sending: ", data_packet)
 
+        # Sending DATA
         socket.send(data_packet.as_bytes())
+        # print(f"Sent {data_packet}")
 
-        print("Receiving response packet...");
-
+        # receiving ACK packet 
         received_packet = recv_packet(socket)
 
         if received_packet is None:
-            print("Received NONE packet")
+            # print("Received NONE packet")
+            send_error += 1 
             break
 
-        print("Received: ", received_packet)
+        # print(f"Received {received_packet}")
+        if received_packet.p_type == PacketType.ACK:
+            send_ok += 1
+        else:
+            send_other += 1
+
+        
+        received_data_packet = recv_packet(socket)
+        # print(f"Received {received_data_packet}")
+        if received_data_packet is None:
+            receive_error += 1
+            break
+        
+        if received_data_packet.p_type != PacketType.DATA:
+            receive_other += 1
 
         # # should send ACK there to confirm data reception
-        # ack_packet = Packet.Ack(received_packet.seq_number)
-        # socket.send(ack_packet.as_bytes())
+        ack_packet = Packet.Ack(received_data_packet.seq_number)
+        if socket.send(ack_packet.as_bytes()) > 0:
+            receive_ok += 1
+        # print(f"Sent {ack_packet}")
         # print("Sent ACK:", ack_packet)
+        
 
-        for _ in range(0, 10):
-            resend_packet = Packet.Resend(seq_number)
-            print("Sending RESEND request: ", resend_packet)
+        seq_number += 1
+        counter += 1
 
-            socket.send(resend_packet.as_bytes())
-
-            received_packet = recv_packet(socket)
-            if received_packet is None:
-                print("Received NONE")
-                break
-
-            print("Received: ", received_packet) 
-
-        # ack_packet = Packet.Ack(received_packet.seq_number)
-        # print("Sending ACK: ", ack_packet)
-        #
-        # socket.send(ack_packet.as_bytes())
-        # seq_number += 1
-
+    print("Test statistics:")
+    print(f"Send {counter} times")
+    print(f"    OK: {send_ok}/{counter}")
+    print(f"    ERROR: {send_error}/{counter}")
+    print(f"    OTHER: {send_other}/{counter}")
+    print(f"RECEIVE {counter} times")
+    print(f"    OK: {receive_ok}/{counter}")
+    print(f"    ERROR: {receive_error}/{counter}")
+    print(f"    OTHER: {receive_other}/{counter}")
     print("Closing connection...")

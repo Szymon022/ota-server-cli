@@ -47,12 +47,17 @@ typedef struct {
 
     uint8_t send_buffer[MAX_BUFFER_LENGTH];
     uint16_t send_length;
+    Packet send_packet;
     SocketStatus send_status;
+
+    uint8_t status_buffer[32];
+    uint16_t status_length;
 
     uint8_t response_buffer[MAX_BUFFER_LENGTH];
     uint16_t response_length;
 
     Packet received_packet;
+    bool response_cached;
     SocketStatus response_status;
     uint8_t resend_counter;
 

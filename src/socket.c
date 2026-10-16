@@ -1,4 +1,5 @@
 #include "socket.h"
+#include "crc.h"
 #include "packet.h"
 #include "packet_defs.h"
 #include "server.h"
@@ -11,6 +12,21 @@
 
 #define error(msg) fprintf(stderr, (msg))
 #define info(msg) fprintf(stdout, (msg))
+
+static inline char *packet_type_str(Packet *packet)
+{
+    switch(packet->type) {
+        case ACK: return "ACK";
+        case RESEND: return "RESEND";
+        case DATA: return "DATA";
+        default: return "UNDEFINED";
+    }
+}
+
+static inline void print_packet(Packet *packet)
+{
+    printf("Packet[%d, type=%s, seq=%d, len=%d, payload=|%.*s|, crc=%d]\n", packet->sync_bytes, packet_type_str(packet), packet->sequence_number, packet->length, packet->length, packet->data, packet->crc);
+}
 
 static SocketStatus io_to_socket_status(IOStatus status)
 {
@@ -92,7 +108,10 @@ bool socket_init(Socket *socket, Server *server, Client *client)
     socket->response_length = 0;
     memset(&socket->received_packet, 0, sizeof(socket->received_packet));
 
+    socket->status_length = 0;
+
     socket->resend_counter = 0;
+    socket->response_cached = false;
     socket->state = SOCKET_IDLE;
     socket->connection_state = SOCKET_CONNECTED;
 
@@ -101,24 +120,26 @@ bool socket_init(Socket *socket, Server *server, Client *client)
 
 static bool send_status_packet(Socket *socket, PacketType type, uint8_t sequence_number, SocketState on_error, SocketState on_success) 
 {
-    Packet resend_packet;
-    if(!packet_create_status(&resend_packet, type, sequence_number)) {
+    Packet status_packet;
+    if(!packet_create_status(&status_packet, type, sequence_number)) {
         socket->state = on_error;
         return false;
     }
 
-    if(!packet_to_bytes(&resend_packet, socket->send_buffer, MAX_BUFFER_LENGTH, &socket->send_length)) {
+    if(!packet_to_bytes(&status_packet, socket->status_buffer, sizeof(socket->status_buffer), &socket->status_length)) {
         socket->state = on_error;
         return false;
     }
 
     
     IOStatus s;
-    if(!server_send(socket->client_fd, socket->send_buffer, socket->send_length, &s)) {
+    if(!server_send(socket->client_fd, socket->status_buffer, socket->status_length, &s)) {
         socket->state = on_error;
         return false;
     } else {
         socket->state = on_success;
+        printf("Send: ");
+        print_packet(&status_packet);
         return true;
     }
 }
@@ -149,22 +170,22 @@ void socket_tick(Socket *socket)
                 socket->send_status = io_to_socket_status(status);
             } else {
                 socket->state = SOCKET_RECEIVING_STATUS;
+                printf("Send: ");
+                print_packet(&socket->send_packet);
             }
             break;
         }
         case SOCKET_RECEIVING_STATUS:
         {
-            uint8_t recv_buffer[512];
-            uint16_t total_received;
             IOStatus status;
-            if(!_read(socket, recv_buffer, sizeof(recv_buffer), &total_received, &status)) {
+            if(!_read(socket, socket->response_buffer, MAX_BUFFER_LENGTH, &socket->response_length, &status)) {
                 error("SOCKET_RECEIVING_STATUS: _read error\n");
                 socket->state = SOCKET_IDLE;
                 socket->send_status = io_to_socket_status(status);
                 return;
             } 
 
-            if(!packet_from_bytes(recv_buffer, total_received, &socket->received_packet)) {
+            if(!packet_from_bytes(socket->response_buffer, socket->response_length, &socket->received_packet)) {
                 error("SOCKET_RECEIVING_STATUS: packet_from_bytes error\n");
                 socket->state = SOCKET_IDLE;
                 socket->send_status = SOCKET_STATUS_ERROR;
@@ -178,6 +199,9 @@ void socket_tick(Socket *socket)
         case SOCKET_PROCESSING_STATUS:
         {
             Packet *packet = &socket->received_packet;
+            printf("Received: ");
+            print_packet(packet);
+
             bool is_crc_valid = packet_verify_crc(packet);
 
             if(!is_crc_valid || (is_crc_valid && packet->type == RESEND)) {
@@ -197,7 +221,26 @@ void socket_tick(Socket *socket)
             if(packet->type != ACK) {
                 // At this stage the only valid client response is ACK. RESEND was handled above.
                 // Give client a chance to send valid packet status
-                error("SOCKET_PROCESSING_STATUS: received non-ack packet, transitioning to SOCKET_RECEIVING_STATUS\n");
+                // But there might be a situation that client send DATA packet already. We assume that ACK was lost and send was successfull. DATA is valid there.
+                if(packet->type == DATA) {
+                    socket->send_status = SOCKET_STATUS_OK;
+
+                    if(packet->sequence_number == socket->last_received_sequence_number) {
+                        info("SOCKET_PROCESSING_STATUS: received old DATA packet. Sending ACK to clear state\n");
+                        // Client resent old data. Send ACK and clear state.
+                        send_status_packet(socket, ACK, packet->sequence_number, /*on_error=*/SOCKET_IDLE, /*on_success=*/SOCKET_IDLE);
+                    } else {
+                        info("SOCKET_PROCESSING_STATUS: received new DATA packet. Caching the result and sending ACK\n");
+                        // Client sent new data! Process it immediately.
+                        socket->last_received_sequence_number = packet->sequence_number;
+                        send_status_packet(socket, ACK, packet->sequence_number, /*on_error=*/SOCKET_IDLE, /*on_success=*/SOCKET_IDLE);
+                        socket->response_status = SOCKET_STATUS_OK;
+                        socket->response_cached = true;
+                    }
+
+                    break;
+                }
+                error("SOCKET_PROCESSING_STATUS: received non-ack and non-data packet, transitioning to SOCKET_RECEIVING_STATUS\n");
                 socket->state = SOCKET_RECEIVING_STATUS;
                 break;
             }
@@ -231,6 +274,9 @@ void socket_tick(Socket *socket)
                 return;
             }
 
+            printf("Received: ");
+            print_packet(&socket->received_packet);
+
             socket->state = SOCKET_PROCESSING_RECEIVED_PACKET;
 
             break;
@@ -238,6 +284,7 @@ void socket_tick(Socket *socket)
         case SOCKET_PROCESSING_RECEIVED_PACKET:
         {
             Packet *packet = &socket->received_packet;
+
             if(!packet_verify_crc(packet)) {
                 error("SOCKET_PROCESSING_RECEIVED_PACKET: failed to verify packet crc\n");
                 if(!send_status_packet(socket, RESEND, 0, /*on_error*/SOCKET_IDLE, /*on_success*/SOCKET_RECEIVING)) {
@@ -294,18 +341,19 @@ SocketTaskStatus socket_send(Socket *socket, uint8_t *data, uint16_t length)
     }
 
 
-    Packet packet;
-    if(!packet_create_data(&packet, data, length, socket->sequence_number)) {
+    if(!packet_create_data(&socket->send_packet, data, length, socket->sequence_number)) {
         socket->send_status = SOCKET_STATUS_ERROR;
         return SOCKET_TASK_REJECTED;
     }
 
-    if(!packet_to_bytes(&packet, socket->send_buffer, MAX_BUFFER_LENGTH, &socket->send_length)) {
+    if(!packet_to_bytes(&socket->send_packet, socket->send_buffer, MAX_BUFFER_LENGTH, &socket->send_length)) {
         socket->send_status = SOCKET_STATUS_ERROR;
         return SOCKET_TASK_REJECTED;
     }
 
     socket->resend_counter = 0;
+    socket->response_cached = false;
+    socket->response_status = SOCKET_STATUS_UNAVAILABLE;
     socket->last_send_sequence_number = socket->sequence_number++;
 
     socket->state = SOCKET_SENDING;
@@ -316,6 +364,12 @@ SocketTaskStatus socket_send(Socket *socket, uint8_t *data, uint16_t length)
 SocketTaskStatus socket_receive(Socket *socket)
 {
     if(!socket || !socket_is_connected(socket)) return SOCKET_TASK_REJECTED;
+
+    if(socket->response_cached) {
+        socket->response_cached = false;
+        return SOCKET_TASK_STARTED;
+    }
+
     if(socket->state != SOCKET_IDLE) {
         return SOCKET_TASK_BUSY;
     }

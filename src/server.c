@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <unistd.h>
@@ -19,6 +20,12 @@ bool server_init(Server *server, int port)
     int server_socket = socket(AF_INET, SOCK_STREAM, 0);
     if(server_socket < 0) {
         perror("Failed to create server socket!");
+        return false;
+    }
+
+    int opt = 1;
+    if (setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
+        perror("Failed to set SO_REUSEADDR");
         return false;
     }
 
@@ -57,6 +64,13 @@ bool server_accept(const Server *server, Client *client)
     int client_fd = accept(server->fd, NULL, NULL);
     if(client_fd < 0) {
         perror("Failed to accept connection");
+        return false;
+    }
+
+    int flag = 1;
+    if(setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, (char *)&flag, sizeof(int))) {
+        perror("Failed to disable TCP_NODELAY");
+        close(client_fd);
         return false;
     }
 

@@ -1,28 +1,40 @@
 CC = gcc
 C_FLAGS = -Wall -Wextra -fsanitize=address,undefined
-C_LIBS =
+C_LIBS = -lc
 C_DEFINES =
 
 LIBS = libs
 SRC = src
 INC = inc
 
-SOURCES = main.c
-INCLUDES =
+SOURCES = $(addprefix $(SRC)/, main.c \
+		  protocol/crc.c \
+		  protocol/packet.c \
+		  server.c \
+		  socket.c \
+		  )
+INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
+		   protocol/packet.h \
+		   protocol/packet_defs.h \
+		   server.h \
+		   socket.h \
+		   )
+
+INCLUDE_DIRS = $(addprefix $(INC)/, . \
+			   protocol \
+			   )
+INCLUDE_FLAGS = $(addprefix -I, $(INCLUDE_DIRS))
 
 BUILD = build
 TARGET = $(BUILD)/ota-server
 
-.PHONY: all clean
+.PHONY: all clean compile_commands
 
-all: clean $(TARGET) run compile_commands
-
-run: $(TARGET)
-	./$(TARGET)
-
-$(TARGET): $(SRC)/$(SOURCES) $(INC)/$(INCLUDES)
+$(TARGET): $(SOURCES) $(INCLUDES)
 	mkdir -p $(BUILD)
-	$(CC) $(C_FLAGS) $(C_LIBS) $(C_DEFINES) $(SRC)/$(SOURCES) -o $@
+	$(CC) $(C_FLAGS) $(C_LIBS) -ggdb $(C_DEFINES) $(INCLUDE_FLAGS) $(SOURCES) -o $@
+
+all: clean compile_commands $(TARGET)
 
 clean:
 	rm -rf $(BUILD)

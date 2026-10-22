@@ -136,8 +136,10 @@ int main(int argc, char **argv)
                     fprintf(stderr, "Failed to get fw metadata\n");
                 }
             } else if(parse_fw_chunk_request(buffer, buffer_length, &request)) {
-                if(!get_fw_chunk_response(response, &response_length, sizeof(response), 
+                if(get_fw_chunk_response(response, &response_length, sizeof(response), 
                             fw_path, request.fw_chunk_offset, request.fw_chunk_length)) {
+                    printf("GET_FW_CHUNK: offset=%d, length=%d\n", request.fw_chunk_offset, request.fw_chunk_length);
+                } else {
                     get_error_response(response, sizeof(response), REQUEST_GET_FW_CHUNK, RESPONSE_ERR);
                     fprintf(stderr, "Failed to get fw chunk response\n");
                 }

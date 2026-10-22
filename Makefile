@@ -12,16 +12,21 @@ SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/packet.c \
 		  server.c \
 		  socket.c \
+		  update/request.c \
+		  update/firmware.c \
 		  )
 INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/packet.h \
 		   protocol/packet_defs.h \
 		   server.h \
 		   socket.h \
+		   update/request.h \
+		   update/firmware.h \
 		   )
 
 INCLUDE_DIRS = $(addprefix $(INC)/, . \
 			   protocol \
+			   update \
 			   )
 INCLUDE_FLAGS = $(addprefix -I, $(INCLUDE_DIRS))
 

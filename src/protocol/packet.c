@@ -5,7 +5,7 @@
 #include "crc.h"
 #include "packet_defs.h"
 
-#define MAX_CRC_BUFFER 512
+#define MAX_CRC_BUFFER (2*1024)
 static uint8_t crc_calculate_buffer[MAX_CRC_BUFFER];
 
 #define PACKET_HEADER_SIZE(packet) sizeof((packet)->sync_bytes) + sizeof((packet)->type) + sizeof((packet)->sequence_number) + sizeof((packet)->length)
@@ -102,7 +102,8 @@ bool packet_from_bytes(uint8_t *bytes, const uint16_t length, Packet *packet)
     uint8_t *data_start = data_length > 0 ? &bytes[read_idx] : NULL;
     read_idx += data_length;
 
-    uint16_t crc = *(uint16_t *)(bytes + read_idx);
+    // uint16_t crc = *(uint16_t *)(bytes + read_idx);
+    uint16_t crc = bytes[read_idx] | (bytes[read_idx + 1] << 8);
 
     packet->sync_bytes = sync_bytes;
     packet->type = type;

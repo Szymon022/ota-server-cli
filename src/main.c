@@ -115,12 +115,12 @@ int main(int argc, char **argv)
             } else if(status == SOCKET_STATUS_CONNECTION_LOST) {
                 disconnect_client(&client);
                 break;
-            } else {
+            } else if (status == SOCKET_STATUS_UNAVAILABLE) {
                 continue;
             }
 
             GetFwChunkRequest request;
-            uint8_t response[1024];
+            uint8_t response[2*1024];
             uint16_t response_length;
             if(parse_fw_version_info_request(buffer, buffer_length)) {
                 uint32_t fw_version, fw_size;
@@ -128,11 +128,11 @@ int main(int argc, char **argv)
                     if(get_fw_version_info_response(response, &response_length, sizeof(response), fw_version, fw_size)) {
                         printf("GET_FW_VERSION request: fw_version=%d, fw_size=%d bytes\n", fw_version, fw_size);
                     } else {
-                        get_error_response(response, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
+                        get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
                         fprintf(stderr, "Failed to create fw metadata response\n");
                     }
                 } else {
-                    get_error_response(response, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
+                    get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
                     fprintf(stderr, "Failed to get fw metadata\n");
                 }
             } else if(parse_fw_chunk_request(buffer, buffer_length, &request)) {
@@ -140,15 +140,20 @@ int main(int argc, char **argv)
                             fw_path, request.fw_chunk_offset, request.fw_chunk_length)) {
                     printf("GET_FW_CHUNK: offset=%d, length=%d\n", request.fw_chunk_offset, request.fw_chunk_length);
                 } else {
-                    get_error_response(response, sizeof(response), REQUEST_GET_FW_CHUNK, RESPONSE_ERR);
+                    get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_CHUNK, RESPONSE_ERR);
                     fprintf(stderr, "Failed to get fw chunk response\n");
                 }
             } else {
-                get_error_response(response, sizeof(response), REQUEST_UNKNOWN, RESPONSE_ERR);
+                get_error_response(response, &response_length, sizeof(response), REQUEST_UNKNOWN, RESPONSE_ERR);
                 fprintf(stderr, "Unknown request\n");
             }
 
-            socket_send(&socket, response, response_length);
+            SocketTaskStatus send_status = socket_send(&socket, response, response_length);
+            if(send_status != SOCKET_TASK_STARTED) {
+                fprintf(stderr, "Failed to send bytes\n");
+                disconnect_client(&client);
+                break;
+            }
             socket_tick_until_idle(&socket);
 
             if(socket.send_status == SOCKET_STATUS_OK) {

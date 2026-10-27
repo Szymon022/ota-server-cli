@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MAX_BUFFER_LENGTH 512U
+#define MAX_BUFFER_LENGTH (2*1024U)
 #define MAX_RESEND_COUNT 5
 
 typedef enum {

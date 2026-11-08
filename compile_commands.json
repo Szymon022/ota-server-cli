@@ -7,8 +7,10 @@
       "-Wextra",
       "-fsanitize=address,undefined",
       "-ggdb",
+      "-DFW_VERSION_UINT32",
       "-Iinc/.",
       "-Iinc/protocol",
+      "-Iinc/update",
       "-o",
       "build/ota-server",
       "src/main.c"
@@ -25,8 +27,10 @@
       "-Wextra",
       "-fsanitize=address,undefined",
       "-ggdb",
+      "-DFW_VERSION_UINT32",
       "-Iinc/.",
       "-Iinc/protocol",
+      "-Iinc/update",
       "-o",
       "build/ota-server",
       "src/protocol/crc.c"
@@ -43,8 +47,10 @@
       "-Wextra",
       "-fsanitize=address,undefined",
       "-ggdb",
+      "-DFW_VERSION_UINT32",
       "-Iinc/.",
       "-Iinc/protocol",
+      "-Iinc/update",
       "-o",
       "build/ota-server",
       "src/protocol/packet.c"
@@ -61,8 +67,10 @@
       "-Wextra",
       "-fsanitize=address,undefined",
       "-ggdb",
+      "-DFW_VERSION_UINT32",
       "-Iinc/.",
       "-Iinc/protocol",
+      "-Iinc/update",
       "-o",
       "build/ota-server",
       "src/server.c"
@@ -79,14 +87,56 @@
       "-Wextra",
       "-fsanitize=address,undefined",
       "-ggdb",
+      "-DFW_VERSION_UINT32",
       "-Iinc/.",
       "-Iinc/protocol",
+      "-Iinc/update",
       "-o",
       "build/ota-server",
       "src/socket.c"
     ],
     "directory": "/home/szymon/programming/embedded/ota-server",
     "file": "/home/szymon/programming/embedded/ota-server/src/socket.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-ggdb",
+      "-DFW_VERSION_UINT32",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-Iinc/update",
+      "-o",
+      "build/ota-server",
+      "src/update/request.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/update/request.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-ggdb",
+      "-DFW_VERSION_UINT32",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-Iinc/update",
+      "-o",
+      "build/ota-server",
+      "src/update/firmware.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/update/firmware.c",
     "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
   }
 ]

@@ -1,7 +1,7 @@
 CC = gcc
 C_FLAGS = -Wall -Wextra -fsanitize=address,undefined
 C_LIBS = -lc
-C_DEFINES =
+C_DEFINES = -DFW_VERSION_UINT32
 
 LIBS = libs
 SRC = src
@@ -12,23 +12,28 @@ SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/packet.c \
 		  server.c \
 		  socket.c \
+		  update/request.c \
+		  update/firmware.c \
 		  )
 INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/packet.h \
 		   protocol/packet_defs.h \
 		   server.h \
 		   socket.h \
+		   update/request.h \
+		   update/firmware.h \
 		   )
 
 INCLUDE_DIRS = $(addprefix $(INC)/, . \
 			   protocol \
+			   update \
 			   )
 INCLUDE_FLAGS = $(addprefix -I, $(INCLUDE_DIRS))
 
 BUILD = build
 TARGET = $(BUILD)/ota-server
 
-.PHONY: all clean compile_commands
+.PHONY: all clean compile_commands run
 
 $(TARGET): $(SOURCES) $(INCLUDES)
 	mkdir -p $(BUILD)
@@ -43,6 +48,6 @@ clean:
 compile_commands: clean
 	bear -- $(MAKE) $(TARGET)
 
-
-
+run: $(TARGET)
+	./build/ota-server -f ../ota/app/app/build/debug/app.bin -v 10 
 

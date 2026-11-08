@@ -1,5 +1,11 @@
 #include "firmware.h"
+#include "crc.h"
+#include <stdint.h>
 #include <stdio.h>
+
+#ifndef FW_VERSION_UINT32
+#define FW_VERSION_UINT32 0
+#endif
 
 static bool fw_get_size(FILE *f, uint32_t *size)
 {
@@ -65,7 +71,7 @@ close:
     return is_success;
 }
 
-bool fw_get_metadata(char *fw_path, uint32_t *version, uint32_t *size)
+bool fw_get_metadata(char *fw_path, uint32_t *version, uint32_t *size, uint32_t *crc32)
 {
     if(!fw_path) return false;
     FILE *f = fopen(fw_path, "rb");
@@ -73,14 +79,27 @@ bool fw_get_metadata(char *fw_path, uint32_t *version, uint32_t *size)
 
     bool is_success = true;
 
-    uint32_t fw_size;
-    if(!fw_get_size(f, &fw_size) || fw_size == 0) {
+    uint8_t buffer[1024];
+    size_t n = 0; 
+    uint32_t crc = 0;
+    uint32_t fw_size = 0;
+
+    do {
+        n = fread(buffer, 1, sizeof(buffer), f);
+        if(n > 0) {
+            crc = crc32_update(crc, buffer, n);
+            fw_size += (uint32_t)n;
+        }
+    } while(n > 0);
+
+    if(ferror(f)) {
         is_success = false;
         goto close;
     }
 
-    if(version) *version = 9;
+    if(version) *version = FW_VERSION_UINT32;
     if(size) *size = fw_size;
+    if(crc32) *crc32 = crc;
 
 close:
     fclose(f);

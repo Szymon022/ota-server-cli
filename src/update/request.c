@@ -30,9 +30,9 @@ bool parse_fw_chunk_request(uint8_t *buffer, uint16_t length, GetFwChunkRequest 
     return true;
 }
 
-bool get_fw_version_info_response(uint8_t *buffer, uint16_t *length, uint16_t max_length, uint32_t version, uint32_t total_size)
+bool get_fw_version_info_response(uint8_t *buffer, uint16_t *length, uint16_t max_length, uint32_t version, uint32_t total_size, uint32_t crc32)
 {
-    if(!buffer || !length || max_length < 10) return false;
+    if(!buffer || !length || max_length < 14) return false;
 
     buffer[0] = REQUEST_GET_FW_VERSION;
     buffer[1] = RESPONSE_OK;
@@ -47,7 +47,12 @@ bool get_fw_version_info_response(uint8_t *buffer, uint16_t *length, uint16_t ma
     buffer[8] = (total_size >> 16) & 0xff;
     buffer[9] = (total_size >> 24) & 0xff;
 
-    *length = 10;
+    buffer[10] = crc32 & 0xff;
+    buffer[11] = (crc32 >> 8) & 0xff;
+    buffer[12] = (crc32 >> 16) & 0xff;
+    buffer[13] = (crc32 >> 24) & 0xff;
+
+    *length = 14;
 
     return true;
 }

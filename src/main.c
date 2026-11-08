@@ -1,10 +1,12 @@
 #include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <errno.h>
 
 #include "firmware.h"
 #include "request.h"
@@ -35,33 +37,17 @@ void handle_sigint(int sig)
 
 void print_help()
 {
-    fprintf(stderr, "Usage: prog -f fw_path\n");
+    fprintf(stderr, "Usage: prog -f <bin path> -v <version>\n");
 }
 
-char *fw_path;
+static char *fw_path;
+static uint32_t fw_version;
+
+void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version);
 
 int main(int argc, char **argv) 
 {
-    if(argc != 3) {
-        print_help();
-        fprintf(stderr, "Invalin number of arguments\n");
-        exit(-1);
-    }
-
-    if(strcmp(argv[1], "-f") != 0) {
-        print_help();
-        fprintf(stderr, "Unknown flag arg\n");
-        exit(-1);
-    }
-    fw_path = argv[2];
-
-    FILE *f = fopen(fw_path, "r");
-    if(!f) {
-        print_help();
-        fprintf(stderr, "Cant open fw file\n");
-        exit(-1);
-    }
-    fclose(f);
+    parse_args(argc, argv, &fw_path, &fw_version);
 
     struct sigaction sa;
     sa.sa_handler = handle_sigint;
@@ -123,10 +109,10 @@ int main(int argc, char **argv)
             uint8_t response[2*1024];
             uint16_t response_length;
             if(parse_fw_version_info_request(buffer, buffer_length)) {
-                uint32_t fw_version, fw_size;
-                if(fw_get_metadata(fw_path, &fw_version, &fw_size)) {
-                    if(get_fw_version_info_response(response, &response_length, sizeof(response), fw_version, fw_size)) {
-                        printf("GET_FW_VERSION request: fw_version=%d, fw_size=%d bytes\n", fw_version, fw_size);
+                uint32_t fw_version, fw_size, fw_crc32;
+                if(fw_get_metadata(fw_path, &fw_version, &fw_size, &fw_crc32)) {
+                    if(get_fw_version_info_response(response, &response_length, sizeof(response), fw_version, fw_size, fw_crc32)) {
+                        printf("GET_FW_VERSION request: fw_version=%d, fw_size=%d bytes, fw_crc32=%08Xl\n", fw_version, fw_size, fw_crc32);
                     } else {
                         get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
                         fprintf(stderr, "Failed to create fw metadata response\n");
@@ -165,4 +151,55 @@ int main(int argc, char **argv)
     }
 
     return 0;
+}
+
+#define EXPECTED_ARGS_NUM 5
+#define PATH_ARG_POS 1
+#define PATH_VALUE_POS 2
+#define VERSION_ARG_POS 3
+#define VERSION_VALUE_POS 4
+
+void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
+{
+    if(!fw_path || !fw_version) {
+        fprintf(stderr, "parse_args: invalid arguments\n");
+    }
+
+    if(argc != EXPECTED_ARGS_NUM) {
+        print_help();
+        fprintf(stderr, "Invalid number of arguments\n");
+        exit(-1);
+    }
+
+    if(strcmp("-f", argv[PATH_ARG_POS]) != 0) {
+        print_help();
+        fprintf(stderr, "Expected -f <bin path> as a first arg\n");
+        exit(-1);
+    }
+
+    *fw_path = argv[PATH_VALUE_POS];
+
+    FILE *f = fopen(*fw_path, "r");
+    if(!f) {
+        print_help();
+        fprintf(stderr, "Cannot open %s file\n", *fw_path);
+        exit(-1);
+    }
+    fclose(f);
+
+    if(strcmp("-v", argv[VERSION_ARG_POS]) != 0) {
+        print_help();
+        fprintf(stderr, "Expected -v <version> as a second arg\n");
+        exit(-1);
+    }
+
+    *fw_version = strtoul(argv[VERSION_VALUE_POS], NULL, 10);
+    if(errno == EINVAL || errno == ERANGE) {
+        print_help();
+        fprintf(stderr, "Expected -v <version>, where <version> is uint32_t value\n");
+    }
+
+    fprintf(stdout, "Parsed args:\n");
+    fprintf(stdout, "   -f=%s\n", *fw_path);
+    fprintf(stdout, "   -v=%d\n", *fw_version);
 }

@@ -109,8 +109,8 @@ int main(int argc, char **argv)
             uint8_t response[2*1024];
             uint16_t response_length;
             if(parse_fw_version_info_request(buffer, buffer_length)) {
-                uint32_t fw_version, fw_size, fw_crc32;
-                if(fw_get_metadata(fw_path, &fw_version, &fw_size, &fw_crc32)) {
+                uint32_t fw_size, fw_crc32;
+                if(fw_get_metadata(fw_path, &fw_size, &fw_crc32)) {
                     if(get_fw_version_info_response(response, &response_length, sizeof(response), fw_version, fw_size, fw_crc32)) {
                         printf("GET_FW_VERSION request: fw_version=%d, fw_size=%d bytes, fw_crc32=%08Xl\n", fw_version, fw_size, fw_crc32);
                     } else {

@@ -10,6 +10,7 @@ INC = inc
 SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/crc.c \
 		  protocol/packet.c \
+		  protocol/framer.c \
 		  server.c \
 		  socket.c \
 		  update/request.c \
@@ -18,6 +19,7 @@ SOURCES = $(addprefix $(SRC)/, main.c \
 INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/packet.h \
 		   protocol/packet_defs.h \
+		   protocol/framer.h \
 		   server.h \
 		   socket.h \
 		   update/request.h \

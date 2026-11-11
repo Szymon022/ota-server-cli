@@ -71,7 +71,7 @@ close:
     return is_success;
 }
 
-bool fw_get_metadata(char *fw_path, uint32_t *version, uint32_t *size, uint32_t *crc32)
+bool fw_get_metadata(char *fw_path, uint32_t *size, uint32_t *crc32)
 {
     if(!fw_path) return false;
     FILE *f = fopen(fw_path, "rb");
@@ -97,7 +97,6 @@ bool fw_get_metadata(char *fw_path, uint32_t *version, uint32_t *size, uint32_t 
         goto close;
     }
 
-    if(version) *version = FW_VERSION_UINT32;
     if(size) *size = fw_size;
     if(crc32) *crc32 = crc;
 

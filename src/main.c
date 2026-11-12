@@ -6,12 +6,18 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <poll.h>
 #include <errno.h>
 
-#include "firmware.h"
-#include "request.h"
+#include "framer.h"
+#include "utils.h"
 #include "server.h"
-#include "socket.h"
+#include "client.h"
+#include "server_defs.h"
+#include "session.h"
+#include "connection.h"
+
+#define POLL_TIMEOUT_MS 50u
 
 static Server server;
 static Client client;
@@ -39,6 +45,14 @@ void print_help()
 {
     fprintf(stderr, "Usage: prog -f <bin path> -v <version>\n");
 }
+
+static const SessionOps session_ops = {
+    .write = connection_write,
+    .on_data = connection_on_data,
+    .on_send_done = connection_on_send_done 
+};
+
+static void proto_pump(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms);
 
 static char *fw_path;
 static uint32_t fw_version;
@@ -72,84 +86,27 @@ int main(int argc, char **argv)
         exit(-1);
     }
 
-    while(true) {
-        printf("Server is listeing for connection\n");
-        if(!server_accept(&server, &client)) {
-            continue;
+    for(;;) {
+        Connection connection = {0};
+        if(!server_accept(&server, &connection.client)) continue;
+
+        framer_init(&connection.framer);
+        session_init(&connection.session, &session_ops, &connection);
+
+        while(!connection.is_dead) {
+            struct pollfd pfd = { connection.client.fd, POLLIN, 0 };
+            poll(&pfd, 1, POLL_TIMEOUT_MS);
+
+            if(pfd.revents & (POLLIN | POLLHUP | POLLERR)) {
+                uint8_t buffer[512];
+                uint16_t length;
+                if(client_read(&connection.client, buffer, sizeof(buffer), &length) != IO_OK) break;
+                proto_pump(&connection.framer, &connection.session, buffer, length, now_ms());
+            }
+            session_tick(&connection.session, now_ms());
         }
-
-        printf("Accepted connection fd=%d\n", client.fd);
-
-        Socket socket;
-        if(!socket_init(&socket, &server, &client)) {
-            perror("Failed to create socket!");
-            continue;
-        }
-
-        uint8_t *buffer;
-        uint16_t buffer_length;
-        SocketStatus status;
-
-        while(true) {
-
-            socket_receive(&socket);
-            socket_tick_until_idle(&socket);
-            socket_get_response(&socket, &buffer, &buffer_length, &status);
-
-            if(status == SOCKET_STATUS_ERROR) {
-                continue;
-            } else if(status == SOCKET_STATUS_CONNECTION_LOST) {
-                disconnect_client(&client);
-                break;
-            } else if (status == SOCKET_STATUS_UNAVAILABLE) {
-                continue;
-            }
-
-            GetFwChunkRequest request;
-            uint8_t response[2*1024];
-            uint16_t response_length;
-            if(parse_fw_version_info_request(buffer, buffer_length)) {
-                uint32_t fw_size, fw_crc32;
-                if(fw_get_metadata(fw_path, &fw_size, &fw_crc32)) {
-                    if(get_fw_version_info_response(response, &response_length, sizeof(response), fw_version, fw_size, fw_crc32)) {
-                        printf("GET_FW_VERSION request: fw_version=%d, fw_size=%d bytes, fw_crc32=%08Xl\n", fw_version, fw_size, fw_crc32);
-                    } else {
-                        get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
-                        fprintf(stderr, "Failed to create fw metadata response\n");
-                    }
-                } else {
-                    get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_VERSION, RESPONSE_ERR);
-                    fprintf(stderr, "Failed to get fw metadata\n");
-                }
-            } else if(parse_fw_chunk_request(buffer, buffer_length, &request)) {
-                if(get_fw_chunk_response(response, &response_length, sizeof(response), 
-                            fw_path, request.fw_chunk_offset, request.fw_chunk_length)) {
-                    printf("GET_FW_CHUNK: offset=%d, length=%d\n", request.fw_chunk_offset, request.fw_chunk_length);
-                } else {
-                    get_error_response(response, &response_length, sizeof(response), REQUEST_GET_FW_CHUNK, RESPONSE_ERR);
-                    fprintf(stderr, "Failed to get fw chunk response\n");
-                }
-            } else {
-                get_error_response(response, &response_length, sizeof(response), REQUEST_UNKNOWN, RESPONSE_ERR);
-                fprintf(stderr, "Unknown request\n");
-            }
-
-            SocketTaskStatus send_status = socket_send(&socket, response, response_length);
-            if(send_status != SOCKET_TASK_STARTED) {
-                fprintf(stderr, "Failed to send bytes\n");
-                disconnect_client(&client);
-                break;
-            }
-            socket_tick_until_idle(&socket);
-
-            if(socket.send_status == SOCKET_STATUS_OK) {
-            } else if(socket.send_status == SOCKET_STATUS_CONNECTION_LOST) {
-                disconnect_client(&client);
-                break;
-            }
-        }
+        client_close(&connection.client);
     }
-
     return 0;
 }
 
@@ -203,3 +160,30 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
     fprintf(stdout, "   -f=%s\n", *fw_path);
     fprintf(stdout, "   -v=%d\n", *fw_version);
 }
+
+static void proto_pump(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms)
+{
+    if(!f || !s || !bytes) return;
+
+    while(length > 0) {
+        uint16_t n = framer_space_left(f);
+        if(n > length) n = length;
+        framer_feed(f, bytes, n);
+        bytes += n;
+        length -= n;
+
+        Packet packet;
+        while(true) {
+            FramerResult result = framer_peek(f, &packet);
+            if(result == FRAMER_PACKET) {
+                session_on_packet(s, &packet, now_ms);
+                framer_consume(f, &packet);
+            } else if(result == FRAMER_BAD_CRC) {
+                session_on_bad_frame(s);
+            } else {
+                break;
+            }
+        }
+    }
+}
+

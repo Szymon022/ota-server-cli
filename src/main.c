@@ -91,7 +91,9 @@ int main(int argc, char **argv)
 
     while(true) {
         Connection connection = { .app = &app };
+        fprintf(stdout, "[INFO]: Awaiting client connection.\n");
         if(!server_accept(&server, &connection.client)) continue;
+        fprintf(stdout, "[INFO]: Accepted client connection.\n");
 
         framer_init(&connection.framer);
         session_init(&connection.session, &session_ops, &connection);

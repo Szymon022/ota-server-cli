@@ -2,6 +2,7 @@
 #include "packet.h"
 #include "packet_defs.h"
 #include <stdint.h>
+#include <stdio.h>
 
 static void finish_send(Session *s, SessionSendResult send_result);
 static void send_status(Session *s, PacketType type, uint8_t sequence_number);
@@ -28,6 +29,7 @@ void session_reset(Session *s)
     s->deadline_ms = 0;
 
     s->last_rx_seqence = -1;
+    fprintf(stdout, "[SESSION]: Reset session\n");
 }
 
 void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
@@ -37,6 +39,7 @@ void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
     switch(packet->type) {
         case ACK:
         {
+            fprintf(stdout, "[SESSION]: Received ACK\n");
             if(s->tx_pending && packet->sequence_number == s->tx_sequence) {
                 finish_send(s, SESSION_SEND_OK);
             }
@@ -45,6 +48,7 @@ void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
 
         case RESEND:
         {
+            fprintf(stdout, "[SESSION]: Received RESEND\n");
             if(s->tx_pending) {
                 resend(s, now_ms);
             }
@@ -53,10 +57,12 @@ void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
 
         case DATA:
         {
+            fprintf(stdout, "[SESSION]: Received DATA\n");
             send_status(s, ACK, packet->sequence_number);
             
             // handle duplicate DATA packet arrival
             if(packet->sequence_number == s->last_rx_seqence) {
+                fprintf(stdout, "[SESSION]: Duplicate DATA\n");
                 // DATA was duplicate so the response was also lost. Resend it.
                 if(s->tx_pending) resend(s, now_ms);
                 break;
@@ -65,7 +71,10 @@ void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
             s->last_rx_seqence = packet->sequence_number;
 
             // implicit ACK - client send DATA withouth acking previous packet
-            if(s->tx_pending) finish_send(s, SESSION_SEND_OK);
+            if(s->tx_pending) {
+                fprintf(stdout, "[SESSION]: Client send DATA without acking previous packet\n");
+                finish_send(s, SESSION_SEND_OK);
+            }
 
             if(s->ops->on_data) {
                 s->ops->on_data(s->context, packet->data, packet->length);
@@ -78,6 +87,7 @@ void session_on_packet(Session *s, const Packet *packet, uint32_t now_ms)
 
 void session_on_bad_frame(Session *s)
 {
+    fprintf(stdout, "[SESSION]: Handling bad frame\n");
     send_status(s, RESEND, 0);
 }
 
@@ -115,8 +125,10 @@ void session_tick(Session *s, uint32_t now_ms)
     // protecting against wraparound in now_ms >= s->deadline_ms expression
     bool expired = (int32_t)(now_ms - s->deadline_ms) >= 0;
     if(expired) {
+        fprintf(stdout, "[SESSION]: Expired ACK wait. Resending DATA packet\n");
         resend(s, now_ms);
     } else if(s->tx_write_failed && s->ops->write) {
+        fprintf(stdout, "[SESSION]: Write failed. Retrying\n");
         bool is_success = s->ops->write(s->context, s->tx_buffer, s->tx_length); 
         s->tx_write_failed = !is_success;
     }
@@ -129,6 +141,7 @@ static void finish_send(Session *s, SessionSendResult send_result)
     s->tx_pending = false;
     s->tx_length = 0;
     if(s->ops->on_send_done) {
+        fprintf(stdout, "[SESSION]: Finished send. Result=%s\n", send_result == SESSION_SEND_OK ? "SESSION_SEND_OK" : "SESSION_SEND_TIMEOUT");
         s->ops->on_send_done(s->context, send_result);
     }
 }
@@ -145,6 +158,9 @@ static void send_status(Session *s, PacketType type, uint8_t sequence_number)
     if(!packet_to_bytes(&packet, buffer, sizeof(buffer), &length)) return;
 
     if(s->ops->write) {
+        fprintf(stdout, "[SESSION]: Sending status %s\n", type == ACK ?  "ACK" 
+                    : type == RESEND ? "RESEND" 
+                    : type == DATA ? "DATA" : "UNKNOWN");
         s->ops->write(s->context, buffer, length);
     }
 }
@@ -154,6 +170,7 @@ static void resend(Session *s, uint32_t now_ms)
     if(!s) return;
 
     if(s->retries >= SESSION_MAX_RETRIES) {
+        fprintf(stdout, "[SESSION]: Exceeded SESSION_MAX_RETRIES.\n");
         finish_send(s, SESSION_SEND_TIMEOUT);
         return;
     }

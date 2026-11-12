@@ -10,8 +10,9 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <error.h>
-#include <errno.h>
-#include "packet.h"
+#include "log.h"
+
+#define LOG_TAG "SERVER"
 
 bool server_init(Server *server, int port) 
 {
@@ -19,13 +20,13 @@ bool server_init(Server *server, int port)
 
     int server_socket = socket(AF_INET, SOCK_STREAM, 0);
     if(server_socket < 0) {
-        perror("Failed to create server socket!");
+        LOG_E("Failed to create server socket!\n");
         return false;
     }
 
     int opt = 1;
     if (setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
-        perror("Failed to set SO_REUSEADDR");
+        LOG_E("Failed to set SO_REUSEADDR\n");
         return false;
     }
 
@@ -36,7 +37,7 @@ bool server_init(Server *server, int port)
     address.sin_addr.s_addr = INADDR_ANY;
 
     if(bind(server_socket, (struct sockaddr *)&address, sizeof(address)) < 0) {
-        perror("Failed to assing server an address");
+        LOG_E("Failed to assing server an address\n");
         return false;
     }
 
@@ -50,7 +51,7 @@ bool server_listen(const Server *server)
     if(!server) return false;
 
     if(listen(server->fd, CONNECTION_QUEUE_MAX_SIZE) < 0) {
-        perror("Failed to start server listen");
+        LOG_E("Failed to start server listen\n");
         return false;
     }
 
@@ -63,95 +64,17 @@ bool server_accept(const Server *server, Client *client)
 
     int client_fd = accept(server->fd, NULL, NULL);
     if(client_fd < 0) {
-        perror("Failed to accept connection");
+        LOG_E("Failed to accept connection\n");
         return false;
     }
 
     int flag = 1;
     if(setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, (char *)&flag, sizeof(int))) {
-        perror("Failed to disable TCP_NODELAY");
+        LOG_E("Failed to disable TCP_NODELAY\n");
         close(client_fd);
         return false;
     }
 
     client->fd = client_fd;
     return true;
-}
-
-ssize_t server_send(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status)
-{
-    if(!data|| length == 0) {
-        if(status) *status = IO_ERROR;
-        return -1;
-    }
-
-    ssize_t send_bytes;
-    size_t total_send = 0;
-    do {
-        uint8_t *data_ptr = data + total_send;
-        uint16_t send_length = length - total_send;
-        send_bytes = send(client_fd, data_ptr, send_length, MSG_NOSIGNAL);
-        total_send += send_bytes; 
-    } while(send_bytes > 0 && total_send < length);
-
-    if(send_bytes < 0) {
-        IOStatus tmp_status;
-        if(errno == EPIPE || errno == ECONNRESET) {
-            tmp_status = IO_DISCONNECTED;
-        } else {
-            tmp_status = IO_ERROR;
-        }
-
-        if(status) {
-            *status = tmp_status;
-        }
-
-        return -1;
-    }
-
-    if(status) {
-        *status = IO_SUCCESS;
-    }
-
-    return total_send;
-}
-
-ssize_t server_recv_until(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status, bool (*until)(uint8_t *data, uint16_t length))
-{
-    if(!data || length == 0) {
-        if(status) *status = IO_ERROR;
-        return -1;
-    }
-
-    ssize_t received_bytes;
-    size_t total_received = 0;
-
-    bool read_until_satisfied = false;
-    do {
-        uint8_t *buffer_ptr = data + total_received;
-        received_bytes = recv(client_fd, buffer_ptr, 1, 0);
-
-        if(received_bytes <= 0) break;
-        total_received += received_bytes;
-
-        read_until_satisfied = until(data, total_received);
-    } while(total_received < length && !read_until_satisfied);
-
-    if(received_bytes == 0) {
-        if(status) *status = IO_DISCONNECTED;
-        return total_received;
-    }
-
-    if(received_bytes < 0) {
-        if(status) {
-            *status = errno == ECONNRESET ? IO_DISCONNECTED : IO_ERROR; 
-        }
-        return -1;
-    }
-
-    if(status) {
-        *status = read_until_satisfied ? IO_SUCCESS : IO_ERROR;
-    }
-
-    return total_received;
 }

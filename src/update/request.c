@@ -63,7 +63,6 @@ bool get_fw_chunk_response(uint8_t *buffer, uint16_t *length, uint16_t max_lengt
         printf("get_fw_chunk_response: bad params\n");
         return false;
     }
-    printf("get_fw_chunk_response: offset=%d, length=%d, fw_path=%s\n", offset, chunk_size, fw_path);
 
     buffer[0] = REQUEST_GET_FW_CHUNK;
     buffer[1] = RESPONSE_OK;

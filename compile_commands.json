@@ -73,6 +73,46 @@
       "-Iinc/update",
       "-o",
       "build/ota-server",
+      "src/protocol/framer.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/protocol/framer.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-ggdb",
+      "-DFW_VERSION_UINT32",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-Iinc/update",
+      "-o",
+      "build/ota-server",
+      "src/protocol/session.c"
+    ],
+    "directory": "/home/szymon/programming/embedded/ota-server",
+    "file": "/home/szymon/programming/embedded/ota-server/src/protocol/session.c",
+    "output": "/home/szymon/programming/embedded/ota-server/build/ota-server"
+  },
+  {
+    "arguments": [
+      "/usr/bin/gcc",
+      "-c",
+      "-Wall",
+      "-Wextra",
+      "-fsanitize=address,undefined",
+      "-ggdb",
+      "-DFW_VERSION_UINT32",
+      "-Iinc/.",
+      "-Iinc/protocol",
+      "-Iinc/update",
+      "-o",
+      "build/ota-server",
       "src/server.c"
     ],
     "directory": "/home/szymon/programming/embedded/ota-server",

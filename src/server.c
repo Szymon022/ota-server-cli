@@ -10,8 +10,6 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <error.h>
-#include <errno.h>
-#include "packet.h"
 
 bool server_init(Server *server, int port) 
 {
@@ -76,82 +74,4 @@ bool server_accept(const Server *server, Client *client)
 
     client->fd = client_fd;
     return true;
-}
-
-ssize_t server_send(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status)
-{
-    if(!data|| length == 0) {
-        if(status) *status = IO_ERROR;
-        return -1;
-    }
-
-    ssize_t send_bytes;
-    size_t total_send = 0;
-    do {
-        uint8_t *data_ptr = data + total_send;
-        uint16_t send_length = length - total_send;
-        send_bytes = send(client_fd, data_ptr, send_length, MSG_NOSIGNAL);
-        total_send += send_bytes; 
-    } while(send_bytes > 0 && total_send < length);
-
-    if(send_bytes < 0) {
-        IOStatus tmp_status;
-        if(errno == EPIPE || errno == ECONNRESET) {
-            tmp_status = IO_DISCONNECTED;
-        } else {
-            tmp_status = IO_ERROR;
-        }
-
-        if(status) {
-            *status = tmp_status;
-        }
-
-        return -1;
-    }
-
-    if(status) {
-        *status = IO_SUCCESS;
-    }
-
-    return total_send;
-}
-
-ssize_t server_recv_until(const int client_fd, uint8_t *data, uint16_t length, IOStatus *status, bool (*until)(uint8_t *data, uint16_t length))
-{
-    if(!data || length == 0) {
-        if(status) *status = IO_ERROR;
-        return -1;
-    }
-
-    ssize_t received_bytes;
-    size_t total_received = 0;
-
-    bool read_until_satisfied = false;
-    do {
-        uint8_t *buffer_ptr = data + total_received;
-        received_bytes = recv(client_fd, buffer_ptr, 1, 0);
-
-        if(received_bytes <= 0) break;
-        total_received += received_bytes;
-
-        read_until_satisfied = until(data, total_received);
-    } while(total_received < length && !read_until_satisfied);
-
-    if(received_bytes == 0) {
-        if(status) *status = IO_DISCONNECTED;
-        return total_received;
-    }
-
-    if(received_bytes < 0) {
-        if(status) {
-            *status = errno == ECONNRESET ? IO_DISCONNECTED : IO_ERROR; 
-        }
-        return -1;
-    }
-
-    if(status) {
-        *status = read_until_satisfied ? IO_SUCCESS : IO_ERROR;
-    }
-
-    return total_received;
 }

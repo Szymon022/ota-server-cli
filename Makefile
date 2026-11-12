@@ -13,6 +13,7 @@ SOURCES = $(addprefix $(SRC)/, main.c \
 		  protocol/framer.c \
 		  protocol/session.c \
 		  server.c \
+		  client.c \
 		  socket.c \
 		  update/request.c \
 		  update/firmware.c \
@@ -23,6 +24,7 @@ INCLUDES = $(addprefix $(INC)/, protocol/crc.h \
 		   protocol/framer.h \
 		   protocol/session.h \
 		   server.h \
+		   client.h \
 		   socket.h \
 		   update/request.h \
 		   update/firmware.h \

@@ -12,7 +12,7 @@ typedef struct {
     Client client;    
     Framer framer;
     Session session;
-    App app;
+    App *app;
     bool is_dead;
 } Connection;
 

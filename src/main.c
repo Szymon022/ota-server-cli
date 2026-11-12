@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <errno.h>
 
+#include "app.h"
 #include "framer.h"
 #include "utils.h"
 #include "server.h"
@@ -18,6 +19,7 @@
 #include "connection.h"
 
 #define POLL_TIMEOUT_MS 50u
+#define SERVER_REQUEST_BUFFER_MAX_SIZE 1024u
 
 static Server server;
 static Client client;
@@ -52,16 +54,17 @@ static const SessionOps session_ops = {
     .on_send_done = connection_on_send_done 
 };
 
-static void proto_pump(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms);
-
-static char *fw_path;
-static uint32_t fw_version;
-
+static void handle_bytes(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms);
 void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version);
 
 int main(int argc, char **argv) 
 {
+    char *fw_path;
+    uint32_t fw_version;
     parse_args(argc, argv, &fw_path, &fw_version);
+
+    App app;
+    app_init(&app, fw_path, fw_version);
 
     struct sigaction sa;
     sa.sa_handler = handle_sigint;
@@ -86,8 +89,8 @@ int main(int argc, char **argv)
         exit(-1);
     }
 
-    for(;;) {
-        Connection connection = {0};
+    while(true) {
+        Connection connection = { .app = &app };
         if(!server_accept(&server, &connection.client)) continue;
 
         framer_init(&connection.framer);
@@ -98,10 +101,12 @@ int main(int argc, char **argv)
             poll(&pfd, 1, POLL_TIMEOUT_MS);
 
             if(pfd.revents & (POLLIN | POLLHUP | POLLERR)) {
-                uint8_t buffer[512];
+                uint8_t buffer[SERVER_REQUEST_BUFFER_MAX_SIZE];
                 uint16_t length;
-                if(client_read(&connection.client, buffer, sizeof(buffer), &length) != IO_OK) break;
-                proto_pump(&connection.framer, &connection.session, buffer, length, now_ms());
+                if(client_read(&connection.client, buffer, sizeof(buffer), &length) != IO_OK) {
+                    break;
+                }
+                handle_bytes(&connection.framer, &connection.session, buffer, length, now_ms());
             }
             session_tick(&connection.session, now_ms());
         }
@@ -161,7 +166,7 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
     fprintf(stdout, "   -v=%d\n", *fw_version);
 }
 
-static void proto_pump(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms)
+static void handle_bytes(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms)
 {
     if(!f || !s || !bytes) return;
 

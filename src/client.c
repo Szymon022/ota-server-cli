@@ -5,6 +5,9 @@
 #include <unistd.h>
 #include <errno.h>
 #include <stdbool.h>
+#include "log.h"
+
+#define LOG_TAG "CLIENT"
 
 void client_init(Client *c)
 {
@@ -67,7 +70,7 @@ IoResult client_read(Client *c, uint8_t *data, uint16_t max_length, uint16_t *le
 void client_close(Client *c)
 {
     if(!c || c->fd < 0) return;
-    fprintf(stdout, "[CLIENT]: Closed connection\n");
+    LOG_D("Closed connection\n");
     shutdown(c->fd, SHUT_RDWR);
     close(c->fd);
     c->fd = -1;

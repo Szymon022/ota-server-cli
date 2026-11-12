@@ -17,6 +17,9 @@
 #include "server_defs.h"
 #include "session.h"
 #include "connection.h"
+#include "log.h"
+
+#define LOG_TAG "MAIN"
 
 #define POLL_TIMEOUT_MS 50u
 #define SERVER_REQUEST_BUFFER_MAX_SIZE 1024u
@@ -37,7 +40,7 @@ static void disconnect_client(Client *client)
 void handle_sigint(int sig)
 {
     (void)sig;
-    fprintf(stdout, "SIGINT: closing server fd\n");
+    LOG_E("SIGINT closing server fd\n");
     disconnect_client(&client);
     close(server.fd);
     exit(-1);
@@ -45,7 +48,7 @@ void handle_sigint(int sig)
 
 void print_help()
 {
-    fprintf(stderr, "Usage: prog -f <bin path> -v <version>\n");
+    LOG_E("Usage: prog -f <bin path> -v <version>\n");
 }
 
 static const SessionOps session_ops = {
@@ -74,7 +77,7 @@ int main(int argc, char **argv)
     srand(0);
 
     if(sigaction(SIGINT, &sa, NULL) == -1) {
-        fprintf(stderr, "Failed to register SIGINT sigaction\n");
+        LOG_E("Failed to register SIGINT sigaction\n");
         exit(-1);
     }
 
@@ -82,18 +85,18 @@ int main(int argc, char **argv)
         exit(-1);
     }
 
-    printf("Server initialized\n");
+    LOG_D("Server initialized\n");
 
     if(!server_listen(&server)) {
-        perror("Failed to start listening for clients");
+        LOG_E("Failed to start listening for clients\n");
         exit(-1);
     }
 
     while(true) {
         Connection connection = { .app = &app };
-        fprintf(stdout, "[INFO]: Awaiting client connection.\n");
+        LOG_D("Awaiting client connection.\n");
         if(!server_accept(&server, &connection.client)) continue;
-        fprintf(stdout, "[INFO]: Accepted client connection.\n");
+        LOG_D("Accepted client connection.\n");
 
         framer_init(&connection.framer);
         session_init(&connection.session, &session_ops, &connection);
@@ -126,18 +129,18 @@ int main(int argc, char **argv)
 void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
 {
     if(!fw_path || !fw_version) {
-        fprintf(stderr, "parse_args: invalid arguments\n");
+        LOG_E("parse_args: invalid arguments\n");
     }
 
     if(argc != EXPECTED_ARGS_NUM) {
         print_help();
-        fprintf(stderr, "Invalid number of arguments\n");
+        LOG_E("Invalid number of arguments\n");
         exit(-1);
     }
 
     if(strcmp("-f", argv[PATH_ARG_POS]) != 0) {
         print_help();
-        fprintf(stderr, "Expected -f <bin path> as a first arg\n");
+        LOG_E("Expected -f <bin path> as a first arg\n");
         exit(-1);
     }
 
@@ -146,26 +149,26 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
     FILE *f = fopen(*fw_path, "r");
     if(!f) {
         print_help();
-        fprintf(stderr, "Cannot open %s file\n", *fw_path);
+        LOG_E("Cannot open %s file\n", *fw_path);
         exit(-1);
     }
     fclose(f);
 
     if(strcmp("-v", argv[VERSION_ARG_POS]) != 0) {
         print_help();
-        fprintf(stderr, "Expected -v <version> as a second arg\n");
+        LOG_E("Expected -v <version> as a second arg\n");
         exit(-1);
     }
 
     *fw_version = strtoul(argv[VERSION_VALUE_POS], NULL, 10);
     if(errno == EINVAL || errno == ERANGE) {
         print_help();
-        fprintf(stderr, "Expected -v <version>, where <version> is uint32_t value\n");
+        LOG_E("Expected -v <version>, where <version> is uint32_t value\n");
     }
 
-    fprintf(stdout, "Parsed args:\n");
-    fprintf(stdout, "   -f=%s\n", *fw_path);
-    fprintf(stdout, "   -v=%d\n", *fw_version);
+    LOG_D("Parsed args:\n");
+    LOG_D("   -f=%s\n", *fw_path);
+    LOG_D("   -v=%d\n", *fw_version);
 }
 
 static void handle_bytes(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms)

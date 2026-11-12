@@ -1,5 +1,5 @@
 #include "connection.h"
-#include "request_handler.h"
+#include "app.h"
 #include "utils.h"
 
 bool connection_write(void *context, const uint8_t *bytes, uint16_t length)
@@ -14,7 +14,7 @@ void connection_on_data(void *context, const uint8_t *request_bytes, uint16_t re
     uint8_t response[2048];
     uint16_t response_length;
 
-    if(handle_request(request_bytes, request_length, response, sizeof(response), &response_length)) {
+    if(app_handle_request(&connection->app, request_bytes, request_length, response, sizeof(response), &response_length)) {
         session_send(&connection->session, response, response_length, now_ms());
     }
 }

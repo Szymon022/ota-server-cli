@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "app.h"
 #include "framer.h"
 #include "session.h"
 #include "client.h"
@@ -11,6 +12,7 @@ typedef struct {
     Client client;    
     Framer framer;
     Session session;
+    App app;
     bool is_dead;
 } Connection;
 

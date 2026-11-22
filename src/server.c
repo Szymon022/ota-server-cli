@@ -72,7 +72,7 @@ static SSL_CTX *tls_ctx_create(const char *cert_path, const char *key_path)
 
 bool server_init(Server *server, const char *port, const char *cert_path, const char *key_path)
 {
-    if(!server || port <= 0) return false;
+    if(!server || !port) return false;
 
     server->ctx = NULL;
     server->acceptor = NULL;

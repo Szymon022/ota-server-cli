@@ -93,7 +93,10 @@ int main(int argc, char **argv)
     }
 
     while(true) {
-        Connection connection = { .app = &app };
+        Connection connection = { 
+            .app = &app,
+            .client.fd = -1
+        };
         LOG_D("Awaiting client connection.\n");
         if(!server_accept(&server, &connection.client)) continue;
         LOG_D("Accepted client connection.\n");

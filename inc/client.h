@@ -1,6 +1,7 @@
 #ifndef CLIENT_H
 #define CLIENT_H
 
+#include <openssl/types.h>
 #include <stdint.h>
 
 typedef enum {
@@ -11,6 +12,7 @@ typedef enum {
 
 typedef struct {
     int fd;
+    SSL *ssl;
 } Client;
 
 void client_init(Client *c);

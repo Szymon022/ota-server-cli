@@ -1,6 +1,6 @@
 CC = gcc
 C_FLAGS = -Wall -Wextra -fsanitize=address,undefined
-C_LIBS = -lc
+C_LIBS = -lc -lssl -lcrypto
 C_DEFINES = -DFW_VERSION_UINT32
 
 LIBS = libs

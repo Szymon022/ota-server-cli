@@ -134,8 +134,9 @@ int main(int argc, char **argv)
 
 void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port)
 {
-    if(!fw_path || !fw_version) {
+    if(!fw_path || !fw_version || !cert_path || !key_path || !port) {
         LOG_E("parse_args: invalid arguments\n");
+        exit(-1);
     }
 
     if(argc != EXPECTED_ARGS_NUM) {

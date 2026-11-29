@@ -1,6 +1,6 @@
 #!/bin/bash
 
-SERVER_IP=192.168.1.17
+SERVER_IP=192.168.1.14
 
 openssl genrsa -out server.key 2048
 openssl req -new -key server.key -out server.csr \

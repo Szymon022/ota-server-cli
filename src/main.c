@@ -1,3 +1,4 @@
+#include <openssl/bio.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -27,28 +28,18 @@
 static Server server;
 static Client client;
 
-static void disconnect_client(Client *client)
-{
-    if(!client) return;
-    if(client->fd >= 0) {
-        shutdown(client->fd, SHUT_RDWR);
-        close(client->fd);
-        client->fd = -1;
-    }
-}
-
 void handle_sigint(int sig)
 {
     (void)sig;
     LOG_E("SIGINT closing server fd\n");
-    disconnect_client(&client);
-    close(server.fd);
+    client_close(&client);
+    BIO_free_all(server.acceptor);
     exit(-1);
 }
 
 void print_help()
 {
-    LOG_E("Usage: prog -f <bin path> -v <version>\n");
+    LOG_E("Usage: prog -p <port> -f <bin_path> -v <version> -c <cert_path> -k <key_path>\n");
 }
 
 static const SessionOps session_ops = {
@@ -58,13 +49,16 @@ static const SessionOps session_ops = {
 };
 
 static void handle_bytes(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms);
-void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version);
+void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port);
 
 int main(int argc, char **argv) 
 {
     char *fw_path;
+    char *cert_path;
+    char *key_path;
+    char *port;
     uint32_t fw_version;
-    parse_args(argc, argv, &fw_path, &fw_version);
+    parse_args(argc, argv, &fw_path, &fw_version, &cert_path, &key_path, &port);
 
     App app;
     app_init(&app, fw_path, fw_version);
@@ -81,7 +75,7 @@ int main(int argc, char **argv)
         exit(-1);
     }
 
-    if(!server_init(&server, 8080)) {
+    if(!server_init(&server, port, cert_path, key_path)) {
         exit(-1);
     }
 
@@ -93,7 +87,10 @@ int main(int argc, char **argv)
     }
 
     while(true) {
-        Connection connection = { .app = &app };
+        Connection connection = { 
+            .app = &app,
+            .client.fd = -1
+        };
         LOG_D("Awaiting client connection.\n");
         if(!server_accept(&server, &connection.client)) continue;
         LOG_D("Accepted client connection.\n");
@@ -120,16 +117,26 @@ int main(int argc, char **argv)
     return 0;
 }
 
-#define EXPECTED_ARGS_NUM 5
-#define PATH_ARG_POS 1
-#define PATH_VALUE_POS 2
-#define VERSION_ARG_POS 3
-#define VERSION_VALUE_POS 4
+#define EXPECTED_ARGS_NUM 11
 
-void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
+#define PORT_ARG_POS 1
+#define PORT_VALUE_POS 2
+
+#define FW_PATH_ARG_POS 3
+#define FW_PATH_VALUE_POS 4
+#define FW_VERSION_ARG_POS 5
+#define FW_VERSION_VALUE_POS 6
+
+#define CERT_PATH_ARG_POS 7
+#define CERT_PATH_VALUE_POS 8
+#define KEY_PATH_ARG_POS 9
+#define KEY_PATH_VALUE_POS 10
+
+void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port)
 {
-    if(!fw_path || !fw_version) {
+    if(!fw_path || !fw_version || !cert_path || !key_path || !port) {
         LOG_E("parse_args: invalid arguments\n");
+        exit(-1);
     }
 
     if(argc != EXPECTED_ARGS_NUM) {
@@ -138,13 +145,13 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
         exit(-1);
     }
 
-    if(strcmp("-f", argv[PATH_ARG_POS]) != 0) {
+    if(strcmp("-f", argv[FW_PATH_ARG_POS]) != 0) {
         print_help();
         LOG_E("Expected -f <bin path> as a first arg\n");
         exit(-1);
     }
 
-    *fw_path = argv[PATH_VALUE_POS];
+    *fw_path = argv[FW_PATH_VALUE_POS];
 
     FILE *f = fopen(*fw_path, "r");
     if(!f) {
@@ -154,19 +161,59 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version)
     }
     fclose(f);
 
-    if(strcmp("-v", argv[VERSION_ARG_POS]) != 0) {
+    if(strcmp("-v", argv[FW_VERSION_ARG_POS]) != 0) {
         print_help();
-        LOG_E("Expected -v <version> as a second arg\n");
+        LOG_E("Expected -v <version>\n");
         exit(-1);
     }
 
-    *fw_version = strtoul(argv[VERSION_VALUE_POS], NULL, 10);
+    *fw_version = strtoul(argv[FW_VERSION_VALUE_POS], NULL, 10);
     if(errno == EINVAL || errno == ERANGE) {
         print_help();
         LOG_E("Expected -v <version>, where <version> is uint32_t value\n");
     }
 
+    if(strcmp("-p", argv[PORT_ARG_POS]) != 0) {
+        print_help();
+        LOG_E("Expected -p <port>\n");
+        exit(-1);
+    }
+    *port = argv[PORT_VALUE_POS];
+
+    if(strcmp("-k", argv[KEY_PATH_ARG_POS]) != 0) {
+        print_help();
+        LOG_E("Expected -k arg\n");
+        exit(-1);
+    }
+    *key_path = argv[KEY_PATH_VALUE_POS];
+
+    f = fopen(*key_path, "r");
+    if(!f) {
+        print_help();
+        LOG_E("Cannot open %s file\n", *key_path);
+        exit(-1);
+    }
+    fclose(f);
+
+    if(strcmp("-c", argv[CERT_PATH_ARG_POS]) != 0) {
+        print_help();
+        LOG_E("Expected -c arg\n");
+        exit(-1);
+    }
+    *cert_path = argv[CERT_PATH_VALUE_POS];
+
+    f = fopen(*cert_path, "r");
+    if(!f) {
+        print_help();
+        LOG_E("Cannot open %s file\n", *cert_path);
+        exit(-1);
+    }
+    fclose(f);
+
     LOG_D("Parsed args:\n");
+    LOG_D("   -p=%s\n", *port);
+    LOG_D("   -k=%s\n", *key_path);
+    LOG_D("   -c=%s\n", *cert_path);
     LOG_D("   -f=%s\n", *fw_path);
     LOG_D("   -v=%d\n", *fw_version);
 }

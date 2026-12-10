@@ -49,19 +49,20 @@ static const SessionOps session_ops = {
 };
 
 static void handle_bytes(Framer *f, Session *s, const uint8_t *bytes, uint16_t length, uint32_t now_ms);
-void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port);
+void parse_args(int argc, char **argv, char **fw0_path, char **fw1_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port);
 
 int main(int argc, char **argv) 
 {
-    char *fw_path;
+    char *fw0_path;
+    char *fw1_path;
     char *cert_path;
     char *key_path;
     char *port;
     uint32_t fw_version;
-    parse_args(argc, argv, &fw_path, &fw_version, &cert_path, &key_path, &port);
+    parse_args(argc, argv, &fw0_path, &fw1_path, &fw_version, &cert_path, &key_path, &port);
 
     App app;
-    app_init(&app, fw_path, fw_version);
+    app_init(&app, fw0_path, fw1_path, fw_version);
 
     struct sigaction sa;
     sa.sa_handler = handle_sigint;
@@ -117,24 +118,26 @@ int main(int argc, char **argv)
     return 0;
 }
 
-#define EXPECTED_ARGS_NUM 11
+#define EXPECTED_ARGS_NUM 13
 
 #define PORT_ARG_POS 1
 #define PORT_VALUE_POS 2
 
-#define FW_PATH_ARG_POS 3
-#define FW_PATH_VALUE_POS 4
-#define FW_VERSION_ARG_POS 5
-#define FW_VERSION_VALUE_POS 6
+#define FW_PATH0_ARG_POS 3
+#define FW_PATH0_VALUE_POS 4
+#define FW_PATH1_ARG_POS 5
+#define FW_PATH1_VALUE_POS 6
+#define FW_VERSION_ARG_POS 7
+#define FW_VERSION_VALUE_POS 8
 
-#define CERT_PATH_ARG_POS 7
-#define CERT_PATH_VALUE_POS 8
-#define KEY_PATH_ARG_POS 9
-#define KEY_PATH_VALUE_POS 10
+#define CERT_PATH_ARG_POS 9
+#define CERT_PATH_VALUE_POS 10
+#define KEY_PATH_ARG_POS 11
+#define KEY_PATH_VALUE_POS 12
 
-void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port)
+void parse_args(int argc, char **argv, char **fw0_path, char **fw1_path, uint32_t *fw_version, char **cert_path, char **key_path, char **port)
 {
-    if(!fw_path || !fw_version || !cert_path || !key_path || !port) {
+    if(!fw0_path || !fw1_path || !fw_version || !cert_path || !key_path || !port) {
         LOG_E("parse_args: invalid arguments\n");
         exit(-1);
     }
@@ -145,18 +148,34 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, cha
         exit(-1);
     }
 
-    if(strcmp("-f", argv[FW_PATH_ARG_POS]) != 0) {
+    if(strcmp("-f0", argv[FW_PATH0_ARG_POS]) != 0) {
         print_help();
-        LOG_E("Expected -f <bin path> as a first arg\n");
+        LOG_E("Expected -f0 <bin path> as a first arg\n");
         exit(-1);
     }
 
-    *fw_path = argv[FW_PATH_VALUE_POS];
+    *fw0_path = argv[FW_PATH0_VALUE_POS];
 
-    FILE *f = fopen(*fw_path, "r");
+    FILE *f = fopen(*fw0_path, "r");
     if(!f) {
         print_help();
-        LOG_E("Cannot open %s file\n", *fw_path);
+        LOG_E("Cannot open %s file\n", *fw0_path);
+        exit(-1);
+    }
+    fclose(f);
+
+    if(strcmp("-f1", argv[FW_PATH1_ARG_POS]) != 0) {
+        print_help();
+        LOG_E("Expected -f1 <bin path>\n");
+        exit(-1);
+    }
+
+    *fw1_path = argv[FW_PATH1_VALUE_POS];
+
+    f = fopen(*fw1_path, "r");
+    if(!f) {
+        print_help();
+        LOG_E("Cannot open %s file\n", *fw1_path);
         exit(-1);
     }
     fclose(f);
@@ -214,7 +233,8 @@ void parse_args(int argc, char **argv, char **fw_path, uint32_t *fw_version, cha
     LOG_D("   -p=%s\n", *port);
     LOG_D("   -k=%s\n", *key_path);
     LOG_D("   -c=%s\n", *cert_path);
-    LOG_D("   -f=%s\n", *fw_path);
+    LOG_D("   -f0=%s\n", *fw0_path);
+    LOG_D("   -f1=%s\n", *fw1_path);
     LOG_D("   -v=%d\n", *fw_version);
 }
 

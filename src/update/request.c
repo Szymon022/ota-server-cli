@@ -2,17 +2,21 @@
 #include "firmware.h"
 #include <stdio.h>
 
-bool parse_fw_version_info_request(uint8_t *buffer, uint16_t length)
+bool parse_fw_version_info_request(uint8_t *buffer, uint16_t length, uint8_t *app_bank)
 {
-    if(!buffer || length < 1) return false;
+    if(!buffer || length < 2) return false;
 
     if(buffer[0] != REQUEST_GET_FW_VERSION) return false;
+    if(buffer[1] != 0 && buffer[1] != 1) return false;
+
+    if(app_bank) *app_bank = buffer[1];
+
     return true;
 }
 
 bool parse_fw_chunk_request(uint8_t *buffer, uint16_t length, GetFwChunkRequest *request)
 {
-    if(!buffer || length < 7) return false; 
+    if(!buffer || length < 8) return false; 
 
     if(buffer[0] != REQUEST_GET_FW_CHUNK) return false;
 
@@ -21,10 +25,14 @@ bool parse_fw_chunk_request(uint8_t *buffer, uint16_t length, GetFwChunkRequest 
         ((uint32_t)buffer[3] << 16) | 
         ((uint32_t)buffer[4] << 24);
     uint16_t chunk_length = (uint16_t)buffer[5] | (uint16_t)(buffer[6] << 8);
+    uint8_t app_bank = buffer[7];
+
+    if(app_bank != 0 && app_bank != 1) return false;
 
     if(request) {
         request->fw_chunk_length = chunk_length;
         request->fw_chunk_offset = offset;
+        request->app_bank = app_bank;
     }
 
     return true;
